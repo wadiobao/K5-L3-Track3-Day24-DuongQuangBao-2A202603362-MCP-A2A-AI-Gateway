@@ -1,6 +1,6 @@
 # Architecture Record · Day 24 · Track 3
 
-Cập nhật tài liệu này cùng source; thay mọi ô `TODO` và mọi đoạn hướng dẫn bằng thiết kế của bạn. Mục tiêu là mô tả quyết định có thể kiểm chứng, không ghi prompt bí mật hoặc chain-of-thought.
+Tài liệu này mô tả quyết định có thể kiểm chứng, không ghi prompt bí mật hoặc chain-of-thought.
 
 ## 1. System overview
 

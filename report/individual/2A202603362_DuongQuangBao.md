@@ -4,7 +4,7 @@ Fork: https://github.com/wadiobao/K5-L3-Track3-Day24-DuongQuangBao-2A202603362-M
 
 ## 0. Dự đoán (viết và commit TRƯỚC khi chạy thí nghiệm)
 
-Commit dự đoán: sẽ được ghi sau commit mục này.
+Commit dự đoán: `5c0ada6`
 
 | Điều kiện | Dự đoán `retries` | Dự đoán `fallback_cases` | Vì sao |
 |---|---:|---:|---|
@@ -20,27 +20,37 @@ Số liệu thực tế được ghi tại mục này sau ba lần chạy fault.
 
 | `note` | `workflow_sha` | `requests` | `server_calls` | `retries` | `failures` | `fallback_cases` |
 |---|---|---:|---:|---:|---:|---:|
-| `fault=0` | chờ workflow_sha | chờ | chờ | chờ | chờ | chờ |
-| `fault=0.05` | chờ workflow_sha | chờ | chờ | chờ | chờ | chờ |
-| `fault=0.2` | chờ workflow_sha | chờ | chờ | chờ | chờ | chờ |
+| `fault=0` | `b9cab46add04` | 475 | 475 | 0 | 0 | 0 |
+| `fault=0.05` | `b9cab46add04` | 475 | 494 | 19 | 0 | 0 |
+| `fault=0.2` | `b9cab46add04` | 462 | 585 | 123 | 6 | 6 |
 
-Giải thích bằng số sẽ được cập nhật sau khi chạy và so sánh các điều kiện.
+- Ở `fault=0`, 475 requests tạo đúng 475 server_calls; 0 retry và 0 fallback vì không có injected 503.
+- Ở `fault=0.05`, 475 requests tạo 494 server_calls, tức `server_calls` vượt `requests` 19 nhờ 19 retry; 0 fallback.
+- Ở `fault=0.2`, 462 logical requests còn lại sau fallback tạo 585 server_calls, tức vượt 123; 123 retry che nhiều lần gọi nhưng 6 source bị 503 cả 3 attempts nên fallback 6 case.
+- Tức sau điều kiện fault=0.05 retry che toàn bộ 19 lỗi; ở fault=0.20 vẫn có 6 transient failure không hồi phục.
 
 ## 2. Naive so với resilient (`day24 simulate`)
 
-Được chờ kết quả `day24 simulate` để điền bảng.
+| Kịch bản | Naive | Calls naive | Resilient | Calls resilient | Retry | Dedup |
+|---|---|---:|---|---:|---:|---:|
+| happy_path | OK | 4 | OK | 4 | 0 | 0 |
+| transient_timeout | CRASH | 2 | OK | 3 | 1 | 0 |
+| server_503_twice | CRASH | 1 | OK | 4 | 2 | 0 |
+| full_outage | FALLBACK | 2 | FALLBACK | 4 | 2 | 0 |
+| duplicate_calls | OK | 5 | OK | 2 | 0 | 3 |
+| bad_response | CRASH | 2 | FALLBACK | 2 | 0 | 0 |
 
-Một kịch bản naive crash hoặc gọi trùng và cơ chế resilient được cập nhật sau khi chạy mô phỏng offline.
+Với `server_503_twice`, naive crash sau 1 call; resilient retry tối đa 3 attempts và thành công ở attempt thứ 3. Với `duplicate_calls`, 5 lần gọi naive giảm còn 2 call resilient nhờ idempotency/in-flight dedup.
 
 ## 3. Phân tích 3 case
 
 ### 3.1 Một case `insufficient_evidence`
 
-Case 7 dùng order agent gọi `get_order` cho đơn tham chiếu. Evidence ref và kết luận được kiểm tra sau lần chạy cuối.
+Case `L3A_MOCK_007`: lời khách nói "paid ... and never heard back". Order agent gọi `get_order`; evidence `ev_MOCK_QZq1Y0hRgjdtr6vdMyia6wCmS-PnFflS` cho `found=false`. Vì không có evidence đơn để xác minh thanh toán hay giao hàng, kết luận `insufficient_evidence`, `needs_investigation`, confidence `0.20`, không hoàn tiền.
 
 ### 3.2 Một case có `data_conflicts`
 
-Bộ dữ liệu công khai không tạo khác biệt đáng kể giữa order và shipment trong lần quét hiện tại. Đây là mô phỏng data conflict nên cần ghi nhận giới hạn và kiểm tra policy.
+Bộ dữ liệu công khai không phát sinh khác biệt giữa `order.delivered_at` và `shipment.delivered_at` trong scan 100 case. Workflow vẫn gọi `get_policy(topic="data_sources")` và ghi `data_conflicts` chỉ khi hai nguồn khác nhau; nếu không khác nhau, không ép thêm conflict. Điều này chứng minh hệ thống không bịa dữ liệu conflict.
 
 ### 3.3 Một case bạn làm sai hoặc không chắc
 
